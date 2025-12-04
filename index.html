@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Eneagrama Pro">
+    
+    <title>Test Eneagrama Profesional</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-firestore-compat.js"></script>
+
+    <style>
+        :root {
+            --primary: #4f46e5; --bg: #f3f4f6; --text: #1f2937;
+            --range-low: #ef4444; --range-mid-low: #f97316; 
+            --range-mid-high: #eab308; --range-high: #22c55e;
+        }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--text); padding: 20px; display: flex; justify-content: center; margin: 0; }
+        .container { width: 100%; max-width: 800px; background: white; padding: 25px; border-radius: 15px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); margin-bottom: 50px; }
+        
+        /* Header Usuario */
+        .user-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 10px; border-bottom: 1px solid #eee; }
+        .user-info { font-size: 0.9rem; color: #666; display: flex; align-items: center; gap: 10px; }
+        .user-avatar { width: 30px; height: 30px; border-radius: 50%; background: #ddd; object-fit: cover; }
+        
+        /* Botones */
+        .btn { padding: 14px 20px; border-radius: 8px; border: none; font-size: 1rem; cursor: pointer; transition: 0.2s; font-weight: 600; width: 100%; margin-bottom: 10px; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-google { background: #db4437; color: white; display: flex; align-items: center; justify-content: center; gap: 10px; }
+        .btn-option { background: white; border: 2px solid #e5e7eb; color: #4b5563; text-align: left; }
+        .btn-option:active, .btn-option:hover { border-color: var(--primary); background: #eef2ff; color: var(--primary); transform: scale(0.99); }
+        .btn-option strong { margin-right: 10px; color: var(--text); }
+
+        /* UI Elementos */
+        .progress-bar { height: 6px; background: #e5e7eb; border-radius: 3px; overflow: hidden; margin: 15px 0; }
+        .progress-fill { height: 100%; background: var(--primary); width: 0%; transition: width 0.3s ease; }
+        
+        /* Pregunta Limpia (Sin "Tipo X") */
+        .question-text { font-size: 1.2em; font-weight: 600; text-align: center; margin: 25px 0; min-height: 80px; display: flex; align-items: center; justify-content: center; line-height: 1.4; }
+        
+        .hidden { display: none !important; }
+
+        /* Resultados */
+        .type-name-link { color: var(--primary); cursor: pointer; text-decoration: underline; font-weight: 600; }
+        .legend-item { display: flex; align-items: center; font-size: 0.85em; margin-bottom: 5px; }
+        .color-box { width: 12px; height: 12px; border-radius: 2px; margin-right: 8px; flex-shrink: 0; }
+
+        /* Modal */
+        .modal { display: none; position: fixed; z-index: 2000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); align-items: center; justify-content: center; }
+        .modal-content { background-color: #fff; padding: 25px; width: 90%; max-width: 500px; border-radius: 12px; position: relative; max-height: 80vh; overflow-y: auto; }
+        .close-btn { position: absolute; right: 15px; top: 10px; font-size: 24px; cursor: pointer; color: #999; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="user-header">
+        <div class="user-info" id="userInfo"><span>Invitado</span></div>
+        <button id="authBtn" onclick="toggleAuth()" style="background:none; border:none; color:var(--primary); cursor:pointer; font-weight:bold;">Entrar</button>
+    </div>
+
+    <div id="login-screen" class="hidden" style="text-align:center; padding: 20px 0;">
+        <h2>Guarda tu historial</h2>
+        <p style="color:#666; margin-bottom:30px;">Inicia sesión para que tus resultados no se pierdan y puedas verlos desde tu móvil u ordenador.</p>
+        <button class="btn btn-google" onclick="googleLogin()">Iniciar con Google</button>
+        <button class="btn" style="background:#f3f4f6; color:#333; margin-top:10px;" onclick="showQuiz()">Continuar sin cuenta</button>
+    </div>
+
+    <div id="quiz-view">
+        <div style="display: flex; justify-content: space-between; font-size: 0.8em; color: #888;">
+            <span id="progress-text">Pregunta 1 de 135</span>
+            <span id="percentage-text">0%</span>
+        </div>
+        <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+
+        <div class="question-text" id="question-display">Cargando...</div>
+
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+            <button class="btn btn-option" onclick="nextQuestion(1)"><strong>1</strong> - No siempre / Casi nunca</button>
+            <button class="btn btn-option" onclick="nextQuestion(2)"><strong>2</strong> - Rara vez cierto</button>
+            <button class="btn btn-option" onclick="nextQuestion(3)"><strong>3</strong> - Algo cierto</button>
+            <button class="btn btn-option" onclick="nextQuestion(4)"><strong>4</strong> - Generalmente cierto</button>
+            <button class="btn btn-option" onclick="nextQuestion(5)"><strong>5</strong> - Muy cierto</button>
+        </div>
+    </div>
+
+    <div id="results-view" class="hidden">
+        <h2 style="text-align:center;">Resultados</h2>
+        <div id="save-status" style="text-align:center; font-size:0.9em; margin-bottom:15px; color:#666;"></div>
+        
+        <div id="pdf-area">
+            <div style="position: relative; height: 300px; width: 100%;">
+                <canvas id="radarChart"></canvas>
+            </div>
+            
+            <div style="background:#f9fafb; padding:15px; border-radius:8px; margin-top:20px; font-size:0.85em;">
+                <strong>Interpretación:</strong>
+                <div class="legend-item" style="margin-top:5px"><div class="color-box" style="background:var(--range-low)"></div> 0-30: Poco probable</div>
+                <div class="legend-item"><div class="color-box" style="background:var(--range-mid-low)"></div> 30-45: Probablemente no</div>
+                <div class="legend-item"><div class="color-box" style="background:var(--range-mid-high)"></div> 45-60: Muy probable</div>
+                <div class="legend-item"><div class="color-box" style="background:var(--range-high)"></div> 60-75: Altamente probable</div>
+            </div>
+
+            <div id="results-details" style="margin-top: 25px;"></div>
+        </div>
+        
+        <div style="margin-top: 30px;">
+            <button class="btn btn-primary" onclick="downloadPDF()">Descargar PDF</button>
+            <button class="btn" style="background:#e5e7eb; color:#333" onclick="location.reload()">Nuevo Test</button>
+        </div>
+    </div>
+</div>
+
+<div id="descModal" class="modal">
+    <div class="modal-content">
+        <span class="close-btn" onclick="closeModal()">&times;</span>
+        <h3 id="modalTitle" style="margin-top:0"></h3>
+        <p id="modalBody" style="line-height:1.6; color:#444; font-size:0.95em;"></p>
+    </div>
+</div>
+
+<script>
+    // ==========================================
+    // 1. CONFIGURACIÓN FIREBASE (¡PEGA TUS CLAVES AQUÍ!)
+    // ==========================================
+    const firebaseConfig = {
+  apiKey: "AIzaSyDcoQhO7rtDw6XwS0uSofLs1-TXtq-Tt-I",
+  authDomain: "eneagramaapp-8f705.firebaseapp.com",
+  projectId: "eneagramaapp-8f705",
+  storageBucket: "eneagramaapp-8f705.firebasestorage.app",
+  messagingSenderId: "706537354558",
+  appId: "1:706537354558:web:0d9f23a81f0f5a6f6b286f"
+};
+
+    // ==========================================
+    // 2. DATOS DEL ENEAGRAMA (TEXTOS COMPLETOS)
+    // ==========================================
+    const typeNames = {
+        1: "Tipo Uno: El Reformador", 2: "Tipo Dos: El Ayudador", 3: "Tipo Tres: El Triunfador",
+        4: "Tipo Cuatro: El Individualista", 5: "Tipo Cinco: El Investigador", 6: "Tipo Seis: El Leal",
+        7: "Tipo Siete: El Entusiasta", 8: "Tipo Ocho: El Desafiador", 9: "Tipo Nueve: El Pacificador"
+    };
+
+    const typeDescriptions = {
+        1: "El tipo idealista de sólidos principios. Éticos, concienzudos y perfeccionistas. Se esfuerzan por mejorar las cosas pero temen cometer errores. En su mejor aspecto: sabios y nobles.",
+        2: "El tipo preocupado y orientado a los demás. Generosos, demostrativos y complacientes. Buscan sentirse necesitados. En su mejor aspecto: altruistas y desinteresados.",
+        3: "El tipo adaptable y orientado al éxito. Seguros, atractivos y encantadores. Buscan ser admirados y temen al fracaso. En su mejor aspecto: auténticos modelos a seguir.",
+        4: "El tipo romántico e introspectivo. Sensibles, reservados y dramáticos. Se sienten diferentes o incomprendidos. En su mejor aspecto: creativos y renovadores.",
+        5: "El tipo vehemente y cerebral. Curiosos, independientes e innovadores. Se aíslan para proteger su energía. En su mejor aspecto: visionarios y pioneros.",
+        6: "El tipo comprometido y orientado a la seguridad. Trabajadores, responsables pero ansiosos y desconfiados. Buscan certeza. En su mejor aspecto: valientes y leales.",
+        7: "El tipo productivo y entusiasta. Espontáneos, optimistas y dispersos. Buscan nuevas experiencias para evitar el dolor. En su mejor aspecto: alegres y agradecidos.",
+        8: "El tipo poderoso y dominante. Fuertes, decididos y retadores. Protegen a los suyos pero pueden ser intimidantes. En su mejor aspecto: héroes magnánimos.",
+        9: "El tipo acomodadizo y humilde. Conformistas, estables y afables. Evitan el conflicto y minimizan problemas. En su mejor aspecto: grandes pacificadores."
+    };
+
+    // Aquí están tus 135 preguntas reales
+    const questionsByType = {
+        1: [
+            "Me esfuerzo por hacer las cosas perfectamente.", "Suelo corregir a los demás cuando se equivocan.", "Me siento culpable cuando no soy productivo.", "Tengo un fuerte sentido del bien y del mal.", "Soy muy organizado y ordenado.", "Me molesta que las normas no se respeten.", "A menudo reprimo mi ira para mantener la compostura.", "Soy crítico conmigo mismo y con los demás.", "Siento que es mi responsabilidad mejorar las cosas.", "Detesto la mediocridad y la dejadez.", "Soy disciplinado y trabajador.", "Me preocupa cometer errores.", "Valoro la honestidad por encima de todo.", "A veces parezco rígido o inflexible.", "Busco la justicia y la equidad."
+        ],
+        2: [
+            "Mis sentimientos se ven heridos con facilidad.", "Siento que necesito ser necesitado por los demás.", "A menudo antepongo las necesidades ajenas a las mías.", "Me cuesta mucho decir 'no' a las personas.", "Soy muy afectuoso y expresivo con mis emociones.", "Me gusta hacer sentir especiales a las personas.", "A veces siento que doy mucho y recibo poco.", "Me enorgullezco de ser una persona generosa.", "Intuyo lo que los demás necesitan antes de que lo pidan.", "Me preocupa no caer bien a la gente.", "Busco conectar emocionalmente con los otros.", "A veces soy un poco posesivo con mis amigos.", "Me gusta aconsejar y cuidar a la gente.", "Escondo mis propias necesidades para no molestar.", "Me siento bien cuando alguien depende de mi ayuda."
+        ],
+        3: [
+            "Me importa mucho mi imagen y reputación.", "Soy muy competitivo y me gusta ganar.", "Me adapto fácilmente a diferentes ambientes para encajar.", "Siento pánico al fracaso.", "Me mantengo ocupado logrando objetivos constantemente.", "A veces dejo de lado mis sentimientos para ser eficiente.", "Me gusta ser admirado por mis logros.", "Soy camaleónico, cambio según con quién esté.", "Me motivo con metas claras y recompensas.", "Me impacienta la gente lenta o ineficaz.", "Siento que valgo por lo que consigo, no por lo que soy.", "Soy bueno vendiendo ideas o proyectos.", "Me gusta destacar y ser el mejor.", "Evito hablar de mis inseguridades.", "Trabajo duro para asegurar mi éxito."
+        ],
+        4: [
+            "Me siento diferente a la mayoría de las personas.", "Suelo ponerme melancólico sin razón aparente.", "Busco un significado profundo en mi vida.", "Odio lo ordinario y vulgar.", "Soy muy sensible a la belleza y el arte.", "A veces envidio lo que otros tienen y yo no.", "Me siento incomprendido frecuentemente.", "Mis emociones son intensas y cambiantes.", "Me atrae lo dramático y lo trágico.", "Me gusta ser único y original.", "A veces me retiro a mi mundo de fantasía.", "Me cuesta dejar ir el pasado y las heridas.", "Valoro la autenticidad emocional.", "Siento que algo falta en mi vida.", "Soy introspectivo y reservado."
+        ],
+        5: [
+            "Necesito mucho tiempo a solas para recargarme.", "Me gusta observar y analizar antes de participar.", "Valoro el conocimiento y la competencia técnica.", "Me siento agobiado si me demandan muchas emociones.", "Soy reservado con mi vida privada.", "Prefiero pensar las cosas a fondo antes de actuar.", "A veces me desconecto de mis sentimientos.", "Me gusta coleccionar información o entender cómo funciona todo.", "Soy autosuficiente y minimalista.", "Me molesta que invadan mi espacio personal.", "Suelo ser callado en grupos grandes.", "Analizo las situaciones de forma objetiva.", "No me gusta pedir ayuda.", "Me siento más seguro observando desde la barrera.", "A veces me pierdo en mis pensamientos intelectuales."
+        ],
+        6: [
+            "Suelo imaginar los peores escenarios posibles.", "Valoro la seguridad y la estabilidad.", "Soy leal a mi grupo y a mis amigos.", "Tengo dudas frecuentes y me cuesta decidir.", "Soy precavido y alerta ante los peligros.", "Me gusta seguir las normas o tener una autoridad clara.", "Desconfío de las intenciones ocultas de los demás.", "La ansiedad es una compañera frecuente.", "Me preparo para cualquier eventualidad.", "Busco el consenso antes de tomar decisiones.", "Soy responsable y comprometido.", "A veces soy defensivo o reactivo.", "Me siento más seguro sabiendo qué esperar.", "Cuestiono a la autoridad si no me da confianza.", "El miedo a veces me paraliza o me hace atacar."
+        ],
+        7: [
+            "Me aburro fácilmente y busco nuevas experiencias.", "Soy optimista y veo el lado bueno de todo.", "Me cuesta comprometerme a largo plazo.", "Evito el dolor y las emociones negativas.", "Siempre tengo múltiples planes en mente.", "Soy espontáneo y aventurero.", "Me gusta mantener mis opciones abiertas.", "A veces soy impulsivo y disperso.", "Disfruto de la vida y los placeres.", "Me cuesta terminar lo que empiezo.", "Tengo mucha energía y entusiasmo.", "Racionalizo mis problemas para no sufrir.", "Me gusta ser el alma de la fiesta.", "Me siento atrapado si me ponen límites.", "Planifico el futuro para disfrutar el presente."
+        ],
+        8: [
+            "Me gusta tener el control de las situaciones.", "Soy directo y digo lo que pienso sin rodeos.", "Protejo a los míos con fiereza.", "No soporto la debilidad ni que se aprovechen de otros.", "Soy una persona fuerte y dominante.", "A veces intimido a los demás sin querer.", "Me gustan los retos y la intensidad.", "Tengo problemas para obedecer órdenes.", "Expreso mi ira abiertamente.", "Soy decidido y tomo la iniciativa.", "Me cuesta mostrar mi vulnerabilidad.", "Lucho por lo que considero justo.", "Tengo mucha energía física y presencia.", "Prefiero pedir perdón a pedir permiso.", "No me asustan los conflictos."
+        ],
+        9: [
+            "Evito los conflictos a toda costa.", "Me cuesta decir lo que quiero por no molestar.", "Soy una persona tranquila y fácil de llevar.", "A veces procrastino o dejo las cosas para después.", "Me adapto a lo que los demás decidan.", "Me gusta mantener la paz y la armonía.", "A veces siento que no soy importante.", "Me cuesta tomar decisiones rápidas.", "Soy buen mediador en disputas ajenas.", "A veces soy terco de forma pasiva.", "Me fusiono con los deseos de los demás.", "Disfruto de la comodidad y la rutina.", "Me cuesta reconocer mi propia ira.", "Suelo ver todos los puntos de vista.", "Busco la tranquilidad interior."
+        ]
+    };
+
+    // ==========================================
+    // 3. LÓGICA DE LA APLICACIÓN
+    // ==========================================
+    let db, auth, user = null;
+    let allQuestions = [];
+    let scores = {1:0, 2:0, 3:0, 4:0, 5:0, 6:0, 7:0, 8:0, 9:0};
+    let currentQuestionIndex = 0;
+    let pendingResults = null;
+
+    // Inicializar Firebase
+    try {
+        firebase.initializeApp(firebaseConfig);
+        db = firebase.firestore();
+        auth = firebase.auth();
+        auth.onAuthStateChanged((u) => {
+            if (u) {
+                user = u;
+                document.getElementById('userInfo').innerHTML = `<img src="${u.photoURL}" class="user-avatar"> ${u.displayName.split(' ')[0]}`;
+                document.getElementById('authBtn').innerText = "Salir";
+                if(pendingResults) saveToCloud(pendingResults);
+            } else {
+                user = null;
+                document.getElementById('userInfo').innerHTML = `<span>Invitado</span>`;
+                document.getElementById('authBtn').innerText = "Entrar";
+            }
+        });
+    } catch(e) { console.log("Faltan claves Firebase"); }
+
+    function googleLogin() {
+        if(!auth) return alert("Configura Firebase primero");
+        auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())
+            .then(() => showQuiz())
+            .catch(e => alert(e.message));
+    }
+
+    function toggleAuth() {
+        if (user) {
+            auth.signOut();
+            window.location.reload();
+        } else {
+            document.getElementById('quiz-view').classList.add('hidden');
+            document.getElementById('results-view').classList.add('hidden');
+            document.getElementById('login-screen').classList.remove('hidden');
+        }
+    }
+
+    function showQuiz() {
+        document.getElementById('login-screen').classList.add('hidden');
+        document.getElementById('quiz-view').classList.remove('hidden');
+        if(allQuestions.length === 0) initQuiz(); // Solo iniciar si no está iniciado
+    }
+
+    // MEZCLAR Y PREPARAR PREGUNTAS
+    function initQuiz() {
+        allQuestions = [];
+        // Aplanar: Crear lista única de objetos {type: 1, text: "..."}
+        for (let type = 1; type <= 9; type++) {
+            questionsByType[type].forEach(text => {
+                allQuestions.push({ type: type, text: text });
+            });
+        }
+        
+        // Algoritmo Fisher-Yates para mezcla aleatoria real
+        for (let i = allQuestions.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [allQuestions[i], allQuestions[j]] = [allQuestions[j], allQuestions[i]];
+        }
+        
+        showQuestion();
+    }
+
+    function showQuestion() {
+        const q = allQuestions[currentQuestionIndex];
+        // AQUÍ ESTÁ LA CLAVE: Solo mostramos el texto, nada de "Tipo X"
+        document.getElementById('question-display').innerText = q.text;
+        
+        const pct = Math.round(((currentQuestionIndex) / allQuestions.length) * 100);
+        document.getElementById('progress-text').innerText = `Pregunta ${currentQuestionIndex + 1} de ${allQuestions.length}`;
+        document.getElementById('percentage-text').innerText = `${pct}%`;
+        document.getElementById('progress-fill').style.width = `${pct}%`;
+    }
+
+    function nextQuestion(value) {
+        scores[allQuestions[currentQuestionIndex].type] += value;
+        currentQuestionIndex++;
+        if (currentQuestionIndex < allQuestions.length) showQuestion();
+        else finishQuiz();
+    }
+
+    // ==========================================
+    // 4. RESULTADOS Y PDF
+    // ==========================================
+    function finishQuiz() {
+        document.getElementById('quiz-view').classList.add('hidden');
+        document.getElementById('results-view').classList.remove('hidden');
+        renderResults();
+        
+        if(user) saveToCloud(scores);
+        else {
+            pendingResults = scores;
+            document.getElementById('save-status').innerHTML = "⚠ <span style='text-decoration:underline; cursor:pointer' onclick='toggleAuth()'>Inicia sesión</span> para guardar resultado.";
+        }
+    }
+
+    function saveToCloud(data) {
+        if(!db) return;
+        db.collection("resultados").add({
+            uid: user.uid,
+            email: user.email,
+            date: new Date(),
+            scores: data
+        }).then(() => document.getElementById('save-status').innerText = "✅ Guardado en tu cuenta.");
+    }
+
+    function getColor(score) {
+        if (score >= 60) return 'var(--range-high)';
+        if (score >= 45) return 'var(--range-mid-high)';
+        if (score >= 30) return 'var(--range-mid-low)';
+        return 'var(--range-low)';
+    }
+
+    function renderResults() {
+        // Gráfico Radar
+        new Chart(document.getElementById('radarChart'), {
+            type: 'radar',
+            data: {
+                labels: ['T1','T2','T3','T4','T5','T6','T7','T8','T9'],
+                datasets: [{ 
+                    label: 'Puntuación', 
+                    data: Object.values(scores), 
+                    backgroundColor: 'rgba(79, 70, 229, 0.2)', 
+                    borderColor: '#4f46e5',
+                    pointBackgroundColor: '#4f46e5'
+                }]
+            },
+            options: { scales: { r: { suggestedMin: 0, suggestedMax: 75, angleLines: {display:true} } } }
+        });
+
+        // Tabla
+        let sorted = [];
+        for(let i=1; i<=9; i++) sorted.push({id: i, val: scores[i]});
+        sorted.sort((a,b) => b.val - a.val);
+
+        let html = '<table style="width:100%; border-collapse:collapse;">';
+        sorted.forEach(item => {
+            const width = (item.val / 75) * 100;
+            const color = getColor(item.val);
+            html += `
+                <tr>
+                    <td style="padding:10px; border-bottom:1px solid #eee;">
+                        <span class="type-name-link" onclick="openModal(${item.id})">${typeNames[item.id]}</span>
+                    </td>
+                    <td style="padding:10px; border-bottom:1px solid #eee; width:40%;">
+                        <div style="background:#eee; height:8px; border-radius:4px; overflow:hidden;">
+                            <div style="width:${width}%; background:${color}; height:100%"></div>
+                        </div>
+                    </td>
+                    <td style="padding:10px; border-bottom:1px solid #eee; font-weight:bold;">${item.val}</td>
+                </tr>`;
+        });
+        html += '</table>';
+        document.getElementById('results-details').innerHTML = html;
+    }
+
+    // Modal logic
+    function openModal(id) {
+        document.getElementById('modalTitle').innerText = typeNames[id];
+        document.getElementById('modalBody').innerText = typeDescriptions[id];
+        document.getElementById('descModal').style.display = 'flex';
+    }
+    function closeModal() { document.getElementById('descModal').style.display = 'none'; }
+    window.onclick = function(e) { if(e.target == document.getElementById('descModal')) closeModal(); }
+
+    function downloadPDF() {
+        const elem = document.getElementById('pdf-area');
+        html2pdf().set({ margin:0.5, filename:'eneagrama_pro.pdf', html2canvas:{scale:2}, jsPDF:{unit:'in', format:'a4'} }).from(elem).save();
+    }
+
+    // Iniciar
+    initQuiz();
+</script>
+</body>
+</html>
+```
